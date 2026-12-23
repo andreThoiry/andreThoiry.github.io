@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>andré Thoiry</title>
+  <style>
+    :root {
+      --bg-color: #f6f3ea;
+      --col-count: 5; /* 5 colonnes sur desktop */
+    }
+
+    @media (max-width: 768px) {
+      :root {
+        --col-count: 3; /* 3 colonnes sur téléphone */
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background-color: var(--bg-color);
+      overflow-x: hidden;
+      overscroll-behavior-y: none; /* Uniquement sur html pour ne pas bloquer le scroll */
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: #1a1a1a;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    /* Conteneur principal */
+    .page-wrapper {
+      position: relative;
+      width: 100%;
+    }
+
+    /* 1ère image : 1/5 de la largeur (desktop) ou 1/3 (mobile) */
+    .first-band {
+      position: relative;
+      display: block;
+      width: calc(100vw / var(--col-count));
+      height: auto;
+      z-index: 1;
+      min-height: 220vh;
+      transition: opacity 0.25s ease;
+    }
+
+    /* 2ème image : horizontale, libre de la largeur de la colonne */
+    .second-band {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: auto;
+      width: auto;
+      max-width: none;
+      z-index: 10;
+      transform-origin: center center;
+      will-change: transform, width, height, left, top;
+      min-width: 260px;
+      display: block;
+    }
+
+    .second-band.is-pinned {
+      position: fixed;
+      top: 0 !important;
+      margin: 0 !important;
+    }
+
+    /* Couche plein écran transparente à 50% derrière cadre.png */
+    .bg-cadre-transparent {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: 15;
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity;
+    }
+
+    /* Photo centrale en fade-in */
+    .cadre-overlay {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      max-width: min(72vw, 760px);
+      max-height: 72vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity;
+    }
+
+    /* Bandes blanches latérales au dernier quart vertical (75vh) */
+    .side-band {
+      position: fixed;
+      top: 75vh;
+      transform: translateY(-50%);
+      width: calc(100vw / var(--col-count));
+      height: auto;
+      max-height: 25vh;
+      object-fit: contain;
+      z-index: 25;
+      pointer-events: none;
+      will-change: transform, opacity;
+      opacity: 0;
+    }
+
+    .side-band--left {
+      left: 0;
+    }
+
+    .side-band--right {
+      right: 0;
+    }
+
+    /* Zones de scroll dédiées aux séquences figées */
+    .scroll-spacer {
+      width: 100%;
+    }
+
+    .scroll-zoom-spacer {
+      height: 120vh;
+    }
+
+    .scroll-reveal-spacer {
+      height: 110vh;
+    }
+
+    .scroll-bands-spacer {
+      height: 110vh;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="page-wrapper" id="pageWrapper">
+    <img
+      id="band1"
+      class="first-band"
+      src="1ereBande.png"
+      alt="andré Thoiry - Première bande"
+    />
+
+    <img
+      id="band2"
+      class="second-band"
+      src="2emeBande.png"
+      alt="andré Thoiry - Deuxième bande"
+    />
+
+    <!-- Scène post-zoom -->
+    <img
+      id="bgCadreTransparent"
+      class="bg-cadre-transparent"
+      src="backgroundCadreTransparent.png"
+      alt=""
+    />
+
+    <img
+      id="cadre"
+      class="cadre-overlay"
+      src="cadre.png"
+      alt="andré Thoiry - Cadre"
+    />
+
+    <img
+      id="bandeBlanche1"
+      class="side-band side-band--left"
+      src="bandeBlanche1.png"
+      alt="Bande blanche gauche"
+    />
+
+    <img
+      id="bandeBlanche2"
+      class="side-band side-band--right"
+      src="bandeBlanche2.png"
+      alt="Bande blanche droite"
+    />
+
+    <!-- Espaces absorbant le scroll pour chaque étape -->
+    <div class="scroll-spacer scroll-zoom-spacer" id="zoomSpacer"></div>
+    <div class="scroll-spacer scroll-reveal-spacer" id="revealSpacer"></div>
+    <div class="scroll-spacer scroll-bands-spacer" id="bandsSpacer"></div>
+  </main>
+
+  <script>
+    const band1 = document.getElementById("band1");
+    const band2 = document.getElementById("band2");
+    const bgCadreTransparent = document.getElementById("bgCadreTransparent");
+    const cadre = document.getElementById("cadre");
+    const bandeBlanche1 = document.getElementById("bandeBlanche1");
+    const bandeBlanche2 = document.getElementById("bandeBlanche2");
+
+    const zoomSpacer = document.getElementById("zoomSpacer");
+    const revealSpacer = document.getElementById("revealSpacer");
+    const bandsSpacer = document.getElementById("bandsSpacer");
+
+    let triggerScrollY = 0;
+    let initialLeft = 0;
+    let initialWidth = 0;
+    let initialHeight = 0;
+
+    const zoomScrollDistance = () => window.innerHeight * 1.2;
+    const revealScrollDistance = () => window.innerHeight * 1.1;
+    const bandsScrollDistance = () => window.innerHeight * 1.1;
+
+    const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+    function layout() {
+      band2.classList.remove("is-pinned");
+      band2.style.width = "";
+      band2.style.height = "";
+      band2.style.left = "";
+      band2.style.top = "";
+      band2.style.transform = "";
+      band2.style.objectFit = "";
+
+      const b1Rect = band1.getBoundingClientRect();
+      const b1Height = band1.offsetHeight || window.innerHeight * 2.2;
+      const b1Width = b1Rect.width;
+
+      const naturalW = band2.naturalWidth || 420;
+      const naturalH = band2.naturalHeight || 220;
+      const ratio = naturalW / naturalH;
+
+      initialWidth = Math.min(naturalW, window.innerWidth * 0.65);
+      initialHeight = initialWidth / ratio;
+
+      const midY = b1Height / 2;
+      const midX = b1Width / 2;
+
+      initialLeft = Math.max(0, midX - initialWidth / 2);
+      const initialTop = Math.max(0, midY - initialHeight / 2);
+
+      band2.style.width = `${initialWidth}px`;
+      band2.style.height = `${initialHeight}px`;
+      band2.style.left = `${initialLeft}px`;
+      band2.style.top = `${initialTop}px`;
+
+      triggerScrollY = initialTop;
+
+      zoomSpacer.style.height = `${zoomScrollDistance()}px`;
+      revealSpacer.style.height = `${revealScrollDistance()}px`;
+      bandsSpacer.style.height = `${bandsScrollDistance()}px`;
+
+      updateScroll();
+    }
+
+    function updateScroll() {
+      const scrollY = window.scrollY;
+      const zoomDist = zoomScrollDistance();
+      const revealDist = revealScrollDistance();
+      const bandsDist = bandsScrollDistance();
+
+      const zoomEndY = triggerScrollY + zoomDist;
+      const revealEndY = zoomEndY + revealDist;
+
+      // 1. Avant que 2emeBande.png ne touche le haut
+      if (scrollY < triggerScrollY) {
+        band2.classList.remove("is-pinned");
+        band2.style.width = `${initialWidth}px`;
+        band2.style.height = `${initialHeight}px`;
+        band2.style.left = `${initialLeft}px`;
+        band2.style.top = `${triggerScrollY}px`;
+        band2.style.objectFit = "contain";
+
+        band1.style.transform = "";
+        band1.style.opacity = "1";
+        band1.style.visibility = "visible";
+
+        bgCadreTransparent.style.opacity = "0";
+        cadre.style.opacity = "0";
+        bandeBlanche1.style.opacity = "0";
+        bandeBlanche2.style.opacity = "0";
+        return;
+      }
+
+      // 2. Phase de zoom vers plein écran
+      const zoomProgress = clamp01((scrollY - triggerScrollY) / zoomDist);
+      const frozenOffset = Math.min(scrollY - triggerScrollY, zoomDist);
+      band1.style.transform = `translateY(${frozenOffset}px)`;
+
+      const currentLeft = initialLeft * (1 - zoomProgress);
+      const currentWidth = initialWidth + (window.innerWidth - initialWidth) * zoomProgress;
+      const currentHeight = initialHeight + (window.innerHeight - initialHeight) * zoomProgress;
+
+      band2.classList.add("is-pinned");
+      band2.style.left = `${currentLeft}px`;
+      band2.style.width = `${currentWidth}px`;
+      band2.style.height = `${currentHeight}px`;
+      band2.style.objectFit = "cover";
+
+      // 1ereBande disparaît dès que 2emeBande recouvre tout l'écran
+      const isFullScreen = zoomProgress >= 1;
+      band1.style.opacity = isFullScreen ? "0" : "1";
+      band1.style.visibility = isFullScreen ? "hidden" : "visible";
+
+      // 3. Fade-in de backgroundCadreTransparent.png (50%) et cadre.png
+      const revealProgress = clamp01((scrollY - zoomEndY) / revealDist);
+      const bgProgress = clamp01(revealProgress / 0.65);
+      const cadreProgress = clamp01((revealProgress - 0.25) / 0.75);
+
+      bgCadreTransparent.style.opacity = String(bgProgress * 0.5);
+      cadre.style.opacity = String(cadreProgress);
+
+      // 4. Entrée latérale de bandeBlanche1.png et bandeBlanche2.png au dernier quart (75vh)
+      const bandsProgress = clamp01((scrollY - revealEndY) / bandsDist);
+      const bandWidth = bandeBlanche1.offsetWidth || (window.innerWidth / (window.innerWidth <= 768 ? 3 : 5));
+
+      const leftOffset = -(bandWidth + 24) * (1 - bandsProgress);
+      const rightOffset = (bandWidth + 24) * (1 - bandsProgress);
+
+      bandeBlanche1.style.opacity = String(clamp01(bandsProgress * 1.4));
+      bandeBlanche1.style.transform = `translate3d(${leftOffset}px, -50%, 0)`;
+
+      bandeBlanche2.style.opacity = String(clamp01(bandsProgress * 1.4));
+      bandeBlanche2.style.transform = `translate3d(${rightOffset}px, -50%, 0)`;
+    }
+
+    function initWhenReady() {
+      const imgs = [band1, band2, bgCadreTransparent, cadre, bandeBlanche1, bandeBlanche2];
+      let loaded = 0;
+
+      const done = () => {
+        loaded++;
+        if (loaded >= 2) layout();
+      };
+
+      imgs.forEach((img) => {
+        if (img.complete) done();
+        else img.addEventListener("load", done, { once: true });
+      });
+
+      setTimeout(layout, 200);
+    }
+
+    window.addEventListener("scroll", () => {
+      window.requestAnimationFrame(updateScroll);
+    }, { passive: true });
+
+    window.addEventListener("resize", layout);
+    initWhenReady();
+  </script>
+</body>
+</html>
